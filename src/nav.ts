@@ -8,8 +8,19 @@ let capturePart: StatelessPart | null = null
 let capturePath: string = '/'
 
 /**
+ * Whether the path is the captured path or below it. `/billing_offices` isn't under `/billing`.
+ */
+function isUnderCapturePath(path: string): boolean {
+    const p = path.toLowerCase()
+    if (!p.startsWith(capturePath)) return false
+    if (capturePath.endsWith('/')) return true
+    const next = p.charAt(capturePath.length)
+    return next == '' || next == '/' || next == '?' || next == '#'
+}
+
+/**
  * Initializes navigation capture for the given part.
- * All navigation events (like anchor clicks) will be captured and stopped if they match `path`.
+ * All navigation events (like anchor clicks) will be captured and stopped if they're to `path` or below it.
  * @param part the part capturing the navigation events
  * @param path a root path for the capture
  */
@@ -20,7 +31,7 @@ function initCapture(part: StatelessPart, path: string = '/') {
     capturePart = part
     capturePath = path.toLowerCase()
 
-    // handle all click events and listen to those starting with `path`
+    // handle all click events and listen to those under `path`
     document.addEventListener("click", (evt) => {
         // find the href of the anchor tag in the event path
         let href: string | null = null
@@ -39,7 +50,7 @@ function initCapture(part: StatelessPart, path: string = '/') {
         }
 
         // if there's an href, see if it's captured
-        if (href && href.toLowerCase().startsWith(capturePath)) {
+        if (href && isUnderCapturePath(href)) {
             log.debug(`Captured navigation to ${href}`, evt)
             if (evt.metaKey || evt.ctrlKey) {
                 // don't stop the event, let the native ctrl+click behavior happen
@@ -57,7 +68,7 @@ function initCapture(part: StatelessPart, path: string = '/') {
     // handle popstate events so that the back button works
     window.addEventListener("popstate", evt => {
         const href = location.pathname
-        if (href.toLowerCase().startsWith(capturePath)) {
+        if (isUnderCapturePath(href)) {
             log.debug(`Popped to captured path ${href}, reloading captured part`)
             part.loadAll()
             evt.stopImmediatePropagation()
@@ -73,7 +84,7 @@ function initCapture(part: StatelessPart, path: string = '/') {
  * @param path
  */
 export function isPathCaptured(path: string): boolean {
-    return !!capturePart && path.toLocaleLowerCase().startsWith(capturePath)
+    return !!capturePart && isUnderCapturePath(path)
 }
 
 /**
@@ -91,7 +102,7 @@ export function visit(path: string, params?: QueryParams) {
     if (params) {
         href = params.serialize(path)
     }
-    if (path.toLocaleLowerCase().startsWith(capturePath)) {
+    if (isUnderCapturePath(path)) {
         log.debug(`Captured nav to ${href}, reloading capture part`, capturePart)
         history.pushState(null, '', href)
         capturePart.loadAll()
